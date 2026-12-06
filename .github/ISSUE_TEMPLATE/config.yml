@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Live H100/A100 Escrow Grader & Calculator (Zero Install)"
+    url: "https://pjrpjr.github.io/gpu-carfax-lite/"
+    about: "Grade nvidia-smi/DCGM JSON snapshots, calculate lot escrow exposure, and inspect thermal R_th outliers 100% client-side."
+  - name: "Sovereign Proof Hub & Ed25519 Certificate Verifier"
+    url: "https://pjrpjr.github.io/"
+    about: "Explore all 4 Sovereign Proof tools, verified 2026 benchmarks, and the pure-JS Ed25519 / SHA-256 certificate inspector."

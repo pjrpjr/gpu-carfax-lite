@@ -1,0 +1,93 @@
+name: "Pre-Escrow GPU Lot Certification ($600–$1,200/node · SPDM + Ed25519)"
+description: "30-second intake for air-gapped iPXE/USB NVIDIA nvattest SPDM silicon verification & 700W R_th burn-in"
+title: "[Pre-Escrow GPU Lot] "
+labels:
+  - "pre-escrow-certification"
+  - "enterprise-inquiry"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Enterprise Pre-Escrow GPU Lot Certification (`$600–$1,200/node`)
+        - **Air-Gapped Hardware Trust**: Boots a read-only iPXE/USB image, binds NVIDIA `nvattest` SPDM silicon attestation to an escrow nonce, executes a 15-minute 700W steady-state $R_{th}$ + NVLink burn-in, and outputs an offline-verifiable **Ed25519 Escrow Certificate**.
+        - **Public Issue Hygiene**: Never paste seller serial numbers, BMC/IPMI IPs, or private purchase/escrow documents below.
+
+  - type: dropdown
+    id: gpu_sku
+    attributes:
+      label: "Target GPU SKU"
+      description: "Primary HGX / SXM / PCIe GPU platform in the secondary-market lot."
+      options:
+        - "NVIDIA HGX H100 SXM5 (8-GPU)"
+        - "NVIDIA HGX H200 SXM (8-GPU)"
+        - "NVIDIA HGX A100 SXM4 (80GB / 40GB)"
+        - "Mixed H100 / H200 / A100 Cluster Lot"
+        - "Other PCIe / NVL / B200 SKU"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: node_count
+    attributes:
+      label: "Node Count in Lot"
+      description: "Total chassis / server nodes requiring pre-escrow certification."
+      options:
+        - "1 – 4 nodes (8 – 32 GPUs)"
+        - "5 – 16 nodes (40 – 128 GPUs)"
+        - "17 – 64 nodes"
+        - "65+ nodes (Cluster / Broker Fleet)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: warehouse_region
+    attributes:
+      label: "Warehouse / Colocation Region"
+      description: "Physical datacenter or bonded warehouse jurisdiction for iPXE / USB inspection."
+      options:
+        - "NA (North America — Ashburn / Dallas / Santa Clara / Other)"
+        - "EU (Europe — Amsterdam / Frankfurt / London / Nordics)"
+        - "SG (Singapore / APAC)"
+        - "Multi-Region / Undisclosed Escrow Facility"
+    validations:
+      required: true
+
+  - type: input
+    id: escrow_release_date
+    attributes:
+      label: "Target Escrow Release Date"
+      description: "Planned escrow inspection / wire release deadline (YYYY-MM-DD or timeframe)."
+      placeholder: "e.g., 2026-12-18 or Within 7 business days"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deal_party_role
+    attributes:
+      label: "Your Role in Transaction (Optional)"
+      options:
+        - "Buyer / Neo-Cloud Infrastructure Team"
+        - "Secondary Hardware Broker (Seller-Side Certified Carfax)"
+        - "Escrow Agent / Equipment Finance Lender"
+        - "Colocation / Managed Deployment Partner"
+    validations:
+      required: false
+
+  - type: textarea
+    id: lot_notes
+    attributes:
+      label: "Optional gpu-carfax-lite Grade Summary or Boot Logistics"
+      description: "Optional: summarize lite-CLI grade output (e.g., Grade B thermal delta or HBM rows) or PXE/USB access constraints. DO NOT paste serials or IPs."
+      placeholder: "e.g., 8x H100 HGX lot post-3yr warranty; need SPDM + 700W R_th verification prior to wire."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: escrow_confirmations
+    attributes:
+      label: "Scope & Confidentiality Confirmation"
+      options:
+        - label: "I understand Enterprise Pre-Escrow Certification ($600–$1,200/node) provides air-gapped iPXE/USB SPDM attestation, loaded R_th/NVLink burn-in, and an Ed25519 escrow certificate."
+          required: true
+        - label: "I confirm this public issue contains NO GPU serial numbers, BMC/IPMI IP addresses, or confidential purchase/escrow contracts."
+          required: true
