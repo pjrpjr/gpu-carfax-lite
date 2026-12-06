@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run standalone unit tests (fail on ResourceWarning)
+        run: python3 -W error::ResourceWarning -m unittest test_standalone.py -v
+
+      - name: Smoke test Mint A+ example (expect exit 0)
+        run: |
+          python3 gpu_carfax_lite.py --input examples/hgx_h100_mint_a_plus.json --format md
+          python3 gpu_carfax_lite.py --input examples/hgx_h100_mint_a_plus.json --format json > /tmp/mint.json
+          python3 -c 'import json; d=json.load(open("/tmp/mint.json")); assert d["grade"]=="A+" and d["escrow_action"]=="RELEASE"'
+
+      - name: Smoke test Lemon FAIL example (expect fail-closed exit 2)
+        run: |
+          set +e
+          python3 gpu_carfax_lite.py --input examples/hgx_h100_lemon_fail.json --format json > /tmp/lemon.json
+          rc=$?
+          set -e
+          test "$rc" -eq 2
+          python3 -c 'import json; d=json.load(open("/tmp/lemon.json")); assert d["grade"]=="FAIL" and d["escrow_action"]=="REJECT"'

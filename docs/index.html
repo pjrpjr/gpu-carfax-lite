@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gpu-carfax-lite — H100/A100 Telemetry Grader &amp; Escrow Risk Calculator</title>
+<style>
+  :root {
+    --bg: #080c12;
+    --panel: #0f1622;
+    --panel-2: #141e2e;
+    --border: #23324a;
+    --text: #e6edf7;
+    --muted: #8fa3bf;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,0.14);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245,158,11,0.14);
+    --orange: #fb923c;
+    --orange-bg: rgba(251,146,60,0.15);
+    --red: #ef4444;
+    --red-bg: rgba(239,68,68,0.15);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at top right, #111e33 0%, var(--bg) 52%);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 28px 20px 64px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 22px;
+  }
+  .brand h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+  .pill {
+    font-size: 0.72rem; font-family: var(--mono); padding: 3px 9px; border-radius: 999px;
+    border: 1px solid rgba(56,189,248,0.4); color: var(--accent); background: rgba(56,189,248,0.1);
+  }
+  .pill-safe { border-color: rgba(34,197,94,0.45); color: var(--green); background: var(--green-bg); }
+  .subtitle { margin: 6px 0 0; color: var(--muted); font-size: 0.94rem; max-width: 720px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+  button {
+    cursor: pointer; font-family: var(--sans); font-weight: 600; font-size: 0.86rem;
+    padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); transition: all 0.14s ease;
+  }
+  button:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .btn-mint { border-color: rgba(34,197,94,0.55); background: var(--green-bg); color: #86efac; }
+  .btn-lemon { border-color: rgba(239,68,68,0.6); background: var(--red-bg); color: #fca5a5; }
+  .btn-warn { border-color: rgba(245,158,11,0.55); background: var(--amber-bg); color: #fcd34d; }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; color: #fff; }
+  .layout { display: grid; grid-template-columns: 1.02fr 1.28fr; gap: 18px; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+  }
+  .panel h2 { margin: 0 0 10px; font-size: 0.98rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.05em; }
+  .controls-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+  input[type="number"], textarea {
+    width: 100%; background: #090e17; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 11px; font-family: var(--mono); font-size: 0.82rem;
+  }
+  textarea { min-height: 360px; resize: vertical; line-height: 1.45; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 700px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
+  }
+  .kpi .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .kpi .v { font-size: 1.24rem; font-weight: 800; margin-top: 3px; font-family: var(--mono); }
+  .kpi .sub { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+  .verdict-banner {
+    border-radius: 10px; padding: 13px 15px; margin-bottom: 14px; border: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  .v-release { background: var(--green-bg); border-color: rgba(34,197,94,0.5); }
+  .v-hold { background: var(--amber-bg); border-color: rgba(245,158,11,0.55); }
+  .v-reject { background: var(--red-bg); border-color: rgba(239,68,68,0.65); }
+  .grade-badge {
+    font-family: var(--mono); font-size: 1.55rem; font-weight: 900; padding: 5px 14px;
+    border-radius: 8px; border: 1px solid currentColor;
+  }
+  .g-Aplus, .g-A { color: var(--green); }
+  .g-B { color: var(--amber); }
+  .g-C { color: var(--orange); }
+  .g-FAIL { color: var(--red); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.77rem; }
+  th, td { padding: 8px 9px; text-align: left; border-bottom: 1px solid #1b273a; white-space: nowrap; }
+  th { background: #0c131f; color: var(--muted); font-size: 0.71rem; text-transform: uppercase; }
+  tr:last-child td { border-bottom: none; }
+  .chip {
+    display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 0.7rem; font-weight: 700;
+    margin: 1px 2px 1px 0;
+  }
+  .chip-ok { background: var(--green-bg); color: #86efac; }
+  .chip-warn { background: var(--amber-bg); color: #fcd34d; }
+  .chip-bad { background: var(--red-bg); color: #fca5a5; }
+  .bar-bg { width: 76px; height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 5px; }
+  .bar-fill { height: 100%; border-radius: 99px; }
+  .cta-box {
+    margin-top: 22px; background: linear-gradient(135deg, rgba(14,165,233,0.14), rgba(37,99,235,0.12));
+    border: 1px solid rgba(56,189,248,0.45); border-radius: 12px; padding: 18px 20px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  .cta-box h3 { margin: 0 0 6px; font-size: 1.08rem; color: #e0f2fe; }
+  .cta-box p { margin: 0; color: #cbd5e1; font-size: 0.88rem; max-width: 760px; }
+  .cta-btn {
+    display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.88rem;
+    padding: 11px 18px; border-radius: 9px; background: #38bdf8; color: #04121f;
+    white-space: nowrap;
+  }
+  .cta-btn:hover { background: #7dd3fc; }
+  .err-box {
+    background: var(--red-bg); border: 1px solid var(--red); color: #fecaca;
+    padding: 11px 13px; border-radius: 8px; font-family: var(--mono); font-size: 0.82rem; display: none;
+    margin-bottom: 12px;
+  }
+  .triggers { margin-top: 12px; padding: 10px 12px; background: #0b111c; border-radius: 8px; border: 1px solid var(--border); font-family: var(--mono); font-size: 0.77rem; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 0.79rem; text-align: center; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>gpu-carfax-lite <span class="pill">MIT · Zero-Dep</span> <span class="pill pill-safe">100% Client-Side</span></h1>
+      <p class="subtitle">
+        Secondary-Market H100 / A100 / H200 Telemetry Grader &amp; Escrow Risk Calculator.
+        Paste any <code>nvidia-smi</code> / DCGM JSON snapshot — zero network uploads — to catch HBM remapped-row bank exhaustion, uncorrectable ECC, thermal <em>R<sub>th</sub></em> dry-out, NVLink lane faults, and PCIe degradation before wiring $250k+ out of escrow.
+      </p>
+    </div>
+    <div>
+      <a class="pill" href="https://github.com/pjrpjr/gpu-carfax-lite" target="_blank" rel="noopener">GitHub Repo &amp; CLI</a>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button class="btn-mint" id="btnMint">Load Mint 8× H100 (A+)</button>
+    <button class="btn-warn" id="btnConcession">Load TIM + NVLink Wear (B/C Hold)</button>
+    <button class="btn-lemon" id="btnLemon">Load Secondary-Market Lemon (FAIL)</button>
+    <button class="btn-primary" id="btnGrade">Grade Snapshot</button>
+    <label style="margin:0;cursor:pointer;">
+      <span class="pill" style="padding:7px 12px;display:inline-block;">Upload .json</span>
+      <input type="file" id="fileInput" accept=".json,application/json" style="display:none;">
+    </label>
+  </div>
+
+  <div class="layout">
+    <section class="panel">
+      <h2>1. Telemetry Input &amp; Deal Sizing</h2>
+      <div class="controls-grid">
+        <div>
+          <label for="nodePrice">Node Ask Price (USD)</label>
+          <input type="number" id="nodePrice" value="260000" min="1000" step="5000">
+        </div>
+        <div>
+          <label for="nodeCount">Lot Size (Nodes)</label>
+          <input type="number" id="nodeCount" value="4" min="1" max="512" step="1">
+        </div>
+      </div>
+      <label for="jsonInput">NVIDIA <code>nvidia-smi</code> / DCGM Snapshot JSON</label>
+      <textarea id="jsonInput" spellcheck="false"></textarea>
+    </section>
+
+    <section class="panel">
+      <h2>2. Instant Escrow Verdict &amp; Forensic Matrix</h2>
+      <div id="errBox" class="err-box"></div>
+
+      <div id="verdictBanner" class="verdict-banner v-release">
+        <div>
+          <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);" id="verdictNode">NODE</div>
+          <div style="font-size:1.06rem;font-weight:800;margin-top:2px;" id="verdictAction">ESCROW RELEASE</div>
+          <div style="font-size:0.83rem;color:#cbd5e1;margin-top:3px;" id="verdictDesc"></div>
+        </div>
+        <div id="gradeBadge" class="grade-badge g-Aplus">A+</div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="k">Valuation Guide</div>
+          <div class="v" id="kpiValMult">1.00x</div>
+          <div class="sub" id="kpiRecPrice">$260,000 / node</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Lot Exposure Avoided</div>
+          <div class="v" id="kpiExposure">$0</div>
+          <div class="sub" id="kpiLotSummary">4 nodes ($1,040,000)</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Median R_th / Max |Δ|</div>
+          <div class="v" id="kpiRth">0.0600</div>
+          <div class="sub" id="kpiRthDelta">Max drift: 0.45%</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Exit Code / Faults</div>
+          <div class="v" id="kpiExit">0</div>
+          <div class="sub" id="kpiFaults">0 ECC · 0 HBM Fail</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>GPU</th>
+              <th>SKU</th>
+              <th>HBM (C/U/P/F)</th>
+              <th>Unc ECC</th>
+              <th>R_th (K/W)</th>
+              <th>ΔR_th%</th>
+              <th>NVLink</th>
+              <th>PCIe</th>
+              <th>Grade</th>
+              <th>Findings</th>
+            </tr>
+          </thead>
+          <tbody id="gpuRows"></tbody>
+        </table>
+      </div>
+
+      <div id="triggersBox" class="triggers" style="display:none;"></div>
+    </section>
+  </div>
+
+  <div class="cta-box">
+    <div>
+      <h3>Need Tamper-Proof Hardware Root-of-Trust Before Releasing Escrow? ($600–$1,200 / node)</h3>
+      <p>
+        Self-reported JSON dumps can be edited by brokers, and idle <code>nvidia-smi</code> hides dried-out cold plates and tampered vBIOS.
+        <strong>GPU-Carfax Enterprise Pre-Escrow Certification</strong> boots an <strong>Air-Gapped iPXE / USB Live Forensic Image</strong>, verifies NVIDIA <code>nvattest</code> SPDM silicon provenance against a one-time escrow nonce, runs a 15-minute steady-state 700W <em>R<sub>th</sub></em> + NVLink burn-in, and issues an offline-verifiable <strong>Ed25519 Escrow Certificate</strong>.
+      </p>
+    </div>
+    <a class="cta-btn" href="https://github.com/pjrpjr/gpu-carfax-lite/issues/new?title=Pre-Escrow+Certification+Inquiry+(Air-Gapped+SPDM+%2B+Ed25519)" target="_blank" rel="noopener">
+      Request Pre-Escrow Cert &rarr;
+    </a>
+  </div>
+
+  <footer>
+    <code>gpu-carfax-lite</code> · MIT License · Identical grading thresholds to the Python CLI (<code>gpu_carfax_lite.py</code>) · Zero telemetry leaves your browser.
+  </footer>
+</div>
+
+<script>
+(() => {
+  const GRADE_ORDER = { "A+": 0, "A": 1, "B": 2, "C": 3, "FAIL": 4 };
+  const BASELINES = {
+    "H200-SXM":  { nvlink_gbps: 900, per_link: 50, links: 18, pcie_gen: 5, pcie_width: 16 },
+    "H100-SXM5": { nvlink_gbps: 900, per_link: 50, links: 18, pcie_gen: 5, pcie_width: 16 },
+    "H100-NVL":  { nvlink_gbps: 600, per_link: 50, links: 12, pcie_gen: 5, pcie_width: 16 },
+    "H100-PCIE": { nvlink_gbps: 600, per_link: 50, links: 12, pcie_gen: 5, pcie_width: 16 },
+    "A100-SXM4": { nvlink_gbps: 600, per_link: 50, links: 12, pcie_gen: 4, pcie_width: 16 },
+    "A100-PCIE": { nvlink_gbps: 600, per_link: 50, links: 12, pcie_gen: 4, pcie_width: 16 },
+    "GENERIC-GPU": { nvlink_gbps: 600, per_link: 50, links: 12, pcie_gen: 4, pcie_width: 16 }
+  };
+  const VALUATION = {
+    "A+":  [1.00, "RELEASE_MINT", "CERTIFIABLE_MINT: Full secondary-market value; zero HBM/ECC/thermal/NVLink/PCIe defects."],
+    "A":   [0.95, "RELEASE_MINOR_WEAR", "CERTIFIABLE_MINOR_WEAR: Accept on standard escrow terms (<=5% wear allowance)."],
+    "B":   [0.80, "HOLD_CONCESSION", "DEGRADED_CONCESSION: Hold escrow; require TIM repaste / link inspection and 15-20% discount."],
+    "C":   [0.60, "HOLD_MAJOR_DEFECT", "MAJOR_DEGRADATION: Hold escrow; material silicon/interconnect wear requiring 35-45% discount or swap."],
+    "FAIL":[0.00, "REJECT_LEMON", "REJECT_DELIVERY: Hard physical/ECC/HBM/link failure; refuse acceptance and trigger RMA/escrow return."]
+  };
+
+  function worst(a, b) { return GRADE_ORDER[b] > GRADE_ORDER[a] ? b : a; }
+  function resolveModel(name) {
+    const u = String(name || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ");
+    if (u.includes("H200")) return ["H200-SXM", BASELINES["H200-SXM"]];
+    if (u.includes("H100")) {
+      if (u.includes("NVL")) return ["H100-NVL", BASELINES["H100-NVL"]];
+      if (u.includes("PCIE")) return ["H100-PCIE", BASELINES["H100-PCIE"]];
+      return ["H100-SXM5", BASELINES["H100-SXM5"]];
+    }
+    if (u.includes("A100")) {
+      if (u.includes("PCIE")) return ["A100-PCIE", BASELINES["A100-PCIE"]];
+      return ["A100-SXM4", BASELINES["A100-SXM4"]];
+    }
+    return ["GENERIC-GPU", BASELINES["GENERIC-GPU"]];
+  }
+  function median(arr) {
+    if (!arr.length) return null;
+    const s = [...arr].sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function fmtUsd(n) {
+    return "$" + Math.round(n).toLocaleString("en-US");
+  }
+  function escHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+  }
+
+  function gradeSnapshot(snap) {
+    if (!snap || typeof snap !== "object" || !Array.isArray(snap.gpus) || !snap.gpus.length) {
+      throw new Error("Snapshot JSON must contain a non-empty 'gpus' array.");
+    }
+    const nodeInlet = snap.t_inlet_c ?? snap.inlet_temp_c;
+    const validRth = [];
+    const staged = snap.gpus.map((raw, pos) => {
+      const idx = raw.index ?? raw.gpu_index ?? pos;
+      const model = raw.model || raw.name || "NVIDIA H100 80GB HBM3";
+      const [modelClass, base] = resolveModel(model);
+      const rmRaw = raw.remapped_rows || {};
+      const rm = {
+        corr: Number(rmRaw.corr_rows ?? rmRaw.correctable ?? raw.remapped_rows_corr ?? 0) || 0,
+        unc: Number(rmRaw.unc_rows ?? rmRaw.uncorrectable ?? raw.remapped_rows_unc ?? 0) || 0,
+        pending: Boolean(rmRaw.is_pending ?? rmRaw.pending ?? raw.remapped_rows_pending ?? false),
+        failure: Boolean(rmRaw.failure_occurred ?? rmRaw.failure ?? raw.remapped_rows_failure ?? false)
+      };
+      const eccRaw = raw.ecc_errors || {};
+      const ecc = {
+        sram_unc: Number(eccRaw.sram_uncorrectable ?? eccRaw.sram_unc ?? raw.sram_unc_errors ?? 0) || 0,
+        dram_unc: Number(eccRaw.dram_uncorrectable ?? eccRaw.dram_unc ?? eccRaw.uncorrectable ?? raw.dram_unc_errors ?? raw.ecc_unc_errors ?? 0) || 0
+      };
+      const pcieRaw = raw.pcie || {};
+      const gCur = pcieRaw.gen_current ?? raw.pcie_gen_current ?? null;
+      const wCur = pcieRaw.width_current ?? raw.pcie_width_current ?? null;
+      const pcie = (gCur === null && wCur === null) ? null : {
+        gen_cur: Number(gCur ?? base.pcie_gen),
+        gen_max: Number(pcieRaw.gen_max ?? raw.pcie_gen_max ?? base.pcie_gen),
+        wid_cur: Number(wCur ?? base.pcie_width),
+        wid_max: Number(pcieRaw.width_max ?? raw.pcie_width_max ?? base.pcie_width)
+      };
+      const tSteady = Number(raw.t_steady_c ?? raw.temp_steady_c ?? raw.temperature_c);
+      const tInlet = Number(raw.t_inlet_c ?? raw.inlet_temp_c ?? nodeInlet);
+      const pAvg = Number(raw.p_avg_w ?? raw.power_avg_w ?? raw.power_draw_w);
+      if (!Number.isFinite(tSteady) || !Number.isFinite(tInlet) || !Number.isFinite(pAvg)) {
+        throw new Error(`GPU ${idx} missing numeric t_steady_c, t_inlet_c, or p_avg_w.`);
+      }
+      const rTh = (pAvg > 0 && tSteady > tInlet) ? (tSteady - tInlet) / pAvg : null;
+      if (rTh !== null) validRth.push(rTh);
+
+      const nvlBase = Number(raw.nvlink_baseline_gbps ?? snap.nvlink_baseline_gbps ?? base.nvlink_gbps);
+      let nvlBw = raw.nvlink_bw_gbps ?? raw.nvlink_gbps ?? null;
+      let degradedLanes = Number(raw.nvlink_degraded_lanes ?? 0) || 0;
+      if (raw.nvlink_active_links != null) {
+        const exp = Number(raw.nvlink_expected_links ?? base.links);
+        const act = Number(raw.nvlink_active_links);
+        degradedLanes = Math.max(degradedLanes, Math.max(0, exp - act));
+        if (nvlBw === null) nvlBw = act * base.per_link;
+      }
+      return {
+        index: idx, modelClass, rm, ecc, pcie, rTh,
+        nvlBase, nvlBw: nvlBw === null ? null : Number(nvlBw),
+        degradedLanes,
+        hwSlowdown: Boolean(raw.hw_thermal_slowdown),
+        spdm: raw.spdm_verified === undefined ? null : Boolean(raw.spdm_verified)
+      };
+    });
+
+    const rThMed = median(validRth);
+    let nodeGrade = "A+";
+    const holdTriggers = [];
+    let maxDev = 0, eccFaults = 0, hbmFails = 0;
+
+    const gpus = staged.map(g => {
+      let grade = "A+";
+      const findings = [];
+      const add = (lvl, code, isHold) => {
+        grade = worst(grade, lvl);
+        findings.push(code);
+        if (isHold) holdTriggers.push(`gpu[${g.index}]:${code}`);
+      };
+
+      if (g.spdm === false) add("FAIL", "SPDM_ATTESTATION_FAILED", true);
+      if (g.rm.failure) { hbmFails++; add("FAIL", "HBM_REMAPPING_FAILURE_OCCURRED", true); }
+      if (g.rm.pending) add("FAIL", "HBM_REMAPPING_PENDING", true);
+      if (g.rm.unc >= 4) add("FAIL", `HBM_UNC_ROWS_CRITICAL(${g.rm.unc})`, true);
+      else if (g.rm.unc >= 2) add("C", `HBM_UNC_ROWS_ELEVATED(${g.rm.unc})`, true);
+      else if (g.rm.unc > 0) add("A", `HBM_UNC_ROWS_PRESENT(${g.rm.unc})`, false);
+
+      if (g.rm.corr >= 64) add("C", `HBM_CORR_ROWS_HEAVY(${g.rm.corr})`, true);
+      else if (g.rm.corr >= 32) add("B", `HBM_CORR_ROWS_ELEVATED(${g.rm.corr})`, false);
+      else if (g.rm.corr >= 8) add("A", `HBM_CORR_ROWS_MINOR(${g.rm.corr})`, false);
+
+      if (g.ecc.sram_unc > 0) { eccFaults++; add("FAIL", `SRAM_ECC_UNCORRECTED(${g.ecc.sram_unc})`, true); }
+      if (g.ecc.dram_unc > 0) { eccFaults++; add("FAIL", `DRAM_ECC_UNCORRECTED(${g.ecc.dram_unc})`, true); }
+
+      let deltaPct = null;
+      if (g.rTh === null || !rThMed) {
+        add("FAIL", "INVALID_THERMAL_TELEMETRY", true);
+      } else {
+        deltaPct = ((g.rTh - rThMed) / rThMed) * 100;
+        const absD = Math.abs(deltaPct);
+        if (absD > maxDev) maxDev = absD;
+        if (absD > 25) add("FAIL", `THERMAL_RTH_SEVERE_OUTLIER(${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%)`, true);
+        else if (absD > 18) add("C", `THERMAL_RTH_HEAVY_OUTLIER(${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%)`, true);
+        else if (absD > 12) add("B", `THERMAL_RTH_OUTLIER(${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%)`, true);
+        else if (absD > 6) add("A", `THERMAL_RTH_MINOR_DRIFT(${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%)`, false);
+      }
+      if (g.hwSlowdown) add("B", "HW_THERMAL_SLOWDOWN", true);
+
+      let nvlDeg = false;
+      if (g.nvlBase > 0) {
+        if (g.nvlBw === null) { nvlDeg = true; add("B", "NVLINK_TELEMETRY_MISSING", true); }
+        else {
+          const ratio = g.nvlBw / g.nvlBase;
+          if (ratio < 0.50) { nvlDeg = true; add("FAIL", `NVLINK_SEVERE_DEGRADATION(${(ratio*100).toFixed(1)}%)`, true); }
+          else if (ratio < 0.70) { nvlDeg = true; add("C", `NVLINK_HEAVY_DEGRADATION(${(ratio*100).toFixed(1)}%)`, true); }
+          else if (ratio < 0.85) { nvlDeg = true; add("B", `NVLINK_BANDWIDTH_DEGRADED(${(ratio*100).toFixed(1)}%)`, true); }
+          else if (ratio < 0.93) add("A", `NVLINK_MINOR_VARIANCE(${(ratio*100).toFixed(1)}%)`, false);
+        }
+      }
+      if (g.degradedLanes > 0 && !nvlDeg) add("B", `NVLINK_DEGRADED_LANES(${g.degradedLanes})`, true);
+
+      if (g.pcie) {
+        const p = g.pcie;
+        if (p.wid_cur <= 4 || (p.gen_max - p.gen_cur) >= 2) {
+          add("FAIL", `PCIE_LINK_SEVERE(Gen${p.gen_cur}x${p.wid_cur})`, true);
+        } else if (p.wid_cur < p.wid_max) {
+          add("C", `PCIE_WIDTH_DEGRADED(Gen${p.gen_cur}x${p.wid_cur})`, true);
+        } else if (p.gen_cur < p.gen_max) {
+          add("B", `PCIE_GEN_DEGRADED(Gen${p.gen_cur}x${p.wid_cur})`, true);
+        }
+      }
+      nodeGrade = worst(nodeGrade, grade);
+      return { ...g, grade, deltaPct, findings };
+    });
+
+    const [valMult, verdictCode, desc] = VALUATION[nodeGrade];
+    const escrowHold = holdTriggers.length > 0 || nodeGrade === "C" || nodeGrade === "FAIL";
+    const action = nodeGrade === "FAIL" ? "REJECT" : (escrowHold ? "HOLD" : "RELEASE");
+    return {
+      node_id: snap.node_id || snap.hostname || "unknown-gpu-node",
+      grade: nodeGrade,
+      action,
+      exitCode: escrowHold ? 2 : 0,
+      valMult, verdictCode, desc,
+      rThMed, maxDev, eccFaults, hbmFails,
+      holdTriggers, gpus
+    };
+  }
+
+  const PRESET_MINT = {
+    node_id: "hgx-h100-dal02-rack14-n03",
+    t_inlet_c: 25.0,
+    gpus: [0,1,2,3,4,5,6,7].map(i => ({
+      index: i, model: "NVIDIA H100 80GB HBM3",
+      remapped_rows: { corr_rows: i === 3 ? 2 : 0, unc_rows: 0, is_pending: false, failure_occurred: false },
+      ecc_errors: { sram_uncorrectable: 0, dram_uncorrectable: 0 },
+      t_steady_c: +(67.0 + ((i % 3) - 1) * 0.2).toFixed(1),
+      p_avg_w: 700.0, nvlink_bw_gbps: 892.0 - i, nvlink_active_links: 18, nvlink_expected_links: 18,
+      pcie: { gen_current: 5, gen_max: 5, width_current: 16, width_max: 16 },
+      hw_thermal_slowdown: false
+    }))
+  };
+
+  const PRESET_CONCESSION = {
+    node_id: "hgx-h100-sjc04-rack07-n11",
+    t_inlet_c: 25.0,
+    gpus: [0,1,2,3,4,5,6,7].map(i => ({
+      index: i, model: "NVIDIA H100 80GB HBM3",
+      remapped_rows: { corr_rows: i === 1 ? 38 : 4, unc_rows: 0, is_pending: false, failure_occurred: false },
+      ecc_errors: { sram_uncorrectable: 0, dram_uncorrectable: 0 },
+      t_steady_c: i === 4 ? 73.5 : 67.0,
+      p_avg_w: 700.0,
+      nvlink_bw_gbps: i === 6 ? 700.0 : 890.0,
+      nvlink_active_links: i === 6 ? 14 : 18,
+      nvlink_expected_links: 18,
+      pcie: { gen_current: 5, gen_max: 5, width_current: i === 2 ? 8 : 16, width_max: 16 },
+      hw_thermal_slowdown: false
+    }))
+  };
+
+  const PRESET_LEMON = {
+    node_id: "hgx-h100-ash01-broker-lot09",
+    t_inlet_c: 25.0,
+    gpus: [0,1,2,3,4,5,6,7].map(i => ({
+      index: i, model: "NVIDIA H100 80GB HBM3",
+      remapped_rows: i === 2
+        ? { corr_rows: 48, unc_rows: 6, is_pending: false, failure_occurred: true }
+        : i === 7
+        ? { corr_rows: 36, unc_rows: 2, is_pending: true, failure_occurred: false }
+        : { corr_rows: 4, unc_rows: 0, is_pending: false, failure_occurred: false },
+      ecc_errors: i === 2 ? { sram_uncorrectable: 2, dram_uncorrectable: 5 } : { sram_uncorrectable: 0, dram_uncorrectable: 0 },
+      t_steady_c: i === 5 ? 83.2 : 67.1,
+      p_avg_w: i === 5 ? 685.0 : 700.0,
+      nvlink_bw_gbps: i === 6 ? 400.0 : 888.0,
+      nvlink_active_links: i === 6 ? 8 : 18,
+      nvlink_expected_links: 18,
+      pcie: i === 6
+        ? { gen_current: 3, gen_max: 5, width_current: 8, width_max: 16 }
+        : { gen_current: 5, gen_max: 5, width_current: 16, width_max: 16 },
+      hw_thermal_slowdown: i === 5
+    }))
+  };
+
+  const elJson = document.getElementById("jsonInput");
+  const elPrice = document.getElementById("nodePrice");
+  const elCount = document.getElementById("nodeCount");
+  const elErr = document.getElementById("errBox");
+
+  function render() {
+    elErr.style.display = "none";
+    try {
+      const snap = JSON.parse(elJson.value);
+      const res = gradeSnapshot(snap);
+      const price = Math.max(0, Number(elPrice.value) || 260000);
+      const count = Math.max(1, Number(elCount.value) || 1);
+      const recNode = price * res.valMult;
+      const exposure = (price - recNode) * count;
+
+      const banner = document.getElementById("verdictBanner");
+      banner.className = "verdict-banner " + (res.action === "RELEASE" ? "v-release" : res.action === "HOLD" ? "v-hold" : "v-reject");
+      document.getElementById("verdictNode").textContent = `NODE: ${res.node_id} · ${res.gpus.length} GPUS`;
+      document.getElementById("verdictAction").textContent = `ESCROW ${res.action} — ${res.verdictCode}`;
+      document.getElementById("verdictDesc").textContent = res.desc;
+
+      const badge = document.getElementById("gradeBadge");
+      badge.textContent = res.grade;
+      badge.className = "grade-badge g-" + res.grade.replace("+", "plus");
+
+      document.getElementById("kpiValMult").textContent = res.valMult.toFixed(2) + "x";
+      document.getElementById("kpiRecPrice").textContent = `${fmtUsd(recNode)} / node`;
+      document.getElementById("kpiExposure").textContent = fmtUsd(exposure);
+      document.getElementById("kpiExposure").style.color = exposure > 0 ? "var(--red)" : "var(--green)";
+      document.getElementById("kpiLotSummary").textContent = `${count} node(s) (${fmtUsd(price * count)} ask)`;
+      document.getElementById("kpiRth").textContent = res.rThMed ? res.rThMed.toFixed(5) : "INVALID";
+      document.getElementById("kpiRthDelta").textContent = `Max |ΔR_th|: ${res.maxDev.toFixed(2)}%`;
+      document.getElementById("kpiExit").textContent = String(res.exitCode);
+      document.getElementById("kpiExit").style.color = res.exitCode === 0 ? "var(--green)" : "var(--red)";
+      document.getElementById("kpiFaults").textContent = `${res.eccFaults} ECC · ${res.hbmFails} HBM Bank Fail`;
+
+      const tbody = document.getElementById("gpuRows");
+      tbody.innerHTML = res.gpus.map(g => {
+        const hbm = `${g.rm.corr}/${g.rm.unc}/${g.rm.pending ? "Y" : "N"}/${g.rm.failure ? "Y" : "N"}`;
+        const uncEcc = g.ecc.sram_unc + g.ecc.dram_unc;
+        const absD = g.deltaPct === null ? 0 : Math.abs(g.deltaPct);
+        const barW = Math.min(100, Math.round(absD * 2.5));
+        const barColor = absD > 25 ? "#ef4444" : absD > 12 ? "#f59e0b" : "#22c55e";
+        const deltaHtml = g.deltaPct === null ? "N/A"
+          : `${g.deltaPct >= 0 ? "+" : ""}${g.deltaPct.toFixed(1)}%<span class="bar-bg"><span class="bar-fill" style="width:${barW}%;background:${barColor}"></span></span>`;
+        const nvl = g.nvlBw === null ? "N/A" : `${Math.round(g.nvlBw)}/${Math.round(g.nvlBase)}`;
+        const pcie = g.pcie ? `Gen${g.pcie.gen_cur}x${g.pcie.wid_cur}` : "N/A";
+        const gCls = "g-" + g.grade.replace("+", "plus");
+        const chips = g.findings.length
+          ? g.findings.map(f => `<span class="chip ${g.grade === "FAIL" ? "chip-bad" : "chip-warn"}">${escHtml(f)}</span>`).join("")
+          : `<span class="chip chip-ok">CLEAN</span>`;
+        return `<tr>
+          <td>${g.index}</td>
+          <td>${escHtml(g.modelClass)}</td>
+          <td>${escHtml(hbm)}</td>
+          <td style="color:${uncEcc > 0 ? "var(--red)" : "inherit"}">${uncEcc}</td>
+          <td>${g.rTh ? g.rTh.toFixed(5) : "INVALID"}</td>
+          <td>${deltaHtml}</td>
+          <td>${escHtml(nvl)}</td>
+          <td>${escHtml(pcie)}</td>
+          <td class="${gCls}" style="font-weight:800">${escHtml(g.grade)}</td>
+          <td style="white-space:normal;min-width:190px">${chips}</td>
+        </tr>`;
+      }).join("");
+
+      const trigBox = document.getElementById("triggersBox");
+      if (res.holdTriggers.length) {
+        trigBox.style.display = "block";
+        trigBox.innerHTML = `<strong style="color:var(--red)">Fail-Closed Escrow Hold Triggers (Exit Code 2):</strong><br>` +
+          res.holdTriggers.map(t => `• ${escHtml(t)}`).join("<br>");
+      } else {
+        trigBox.style.display = "none";
+      }
+    } catch (e) {
+      elErr.textContent = "Parse / Validation Error: " + e.message;
+      elErr.style.display = "block";
+    }
+  }
+
+  document.getElementById("btnMint").onclick = () => { elJson.value = JSON.stringify(PRESET_MINT, null, 2); render(); };
+  document.getElementById("btnConcession").onclick = () => { elJson.value = JSON.stringify(PRESET_CONCESSION, null, 2); render(); };
+  document.getElementById("btnLemon").onclick = () => { elJson.value = JSON.stringify(PRESET_LEMON, null, 2); render(); };
+  document.getElementById("btnGrade").onclick = render;
+  elPrice.oninput = render;
+  elCount.oninput = render;
+  document.getElementById("fileInput").onchange = (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => { elJson.value = String(reader.result || ""); render(); };
+    reader.readAsText(f);
+  };
+
+  // Start on Lemon FAIL preset so first-time visitors immediately see lemon detection in action
+  elJson.value = JSON.stringify(PRESET_LEMON, null, 2);
+  render();
+})();
+</script>
+</body>
+</html>
