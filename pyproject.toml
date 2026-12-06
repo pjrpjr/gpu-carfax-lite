@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpu-carfax-lite"
+version = "1.0.0"
+description = "Zero-dependency H100/A100/H200 secondary-market GPU escrow grader and lemon detector"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["gpu", "h100", "a100", "dcgm", "nvidia-smi", "hardware-audit", "escrow"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: System :: Hardware",
+]
+
+[project.urls]
+Homepage = "https://pjrpjr.github.io/gpu-carfax-lite/"
+Repository = "https://github.com/pjrpjr/gpu-carfax-lite"
+Issues = "https://github.com/pjrpjr/gpu-carfax-lite/issues"
+
+[project.scripts]
+gpu-carfax-lite = "gpu_carfax_lite:main"
+
+[tool.setuptools]
+py-modules = ["gpu_carfax_lite"]
